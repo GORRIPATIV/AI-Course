@@ -136,3 +136,7 @@ def build_answer_chain(model: str = ANSWER_MODEL, temperature: float = ANSWER_TE
 
     output_parser = StrOutputParser()
     return answer_prompt | answer_llm | output_parser
+
+    # answer prompt will be applied on the answer llm which is gpt 4o
+    # gpt-4o will generate the output as per the query
+    # output will be passed through string output parser to get the final answer as string
