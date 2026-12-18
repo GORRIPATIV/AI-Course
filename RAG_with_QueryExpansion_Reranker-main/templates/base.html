@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %}</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --border: #e3e6eb; --text: #1f2430; --muted: #6b7280;
+    --primary: #2f5bd3; --primary-dark: #2449ad; --chip: #e8efff; --chip-text: #2f5bd3;
+    --green: #15803d; --green-bg: #e7f6ec; --red: #b42318; --red-bg: #fdecea; --gray-bg: #f0f1f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 60px; }
+  nav { display: flex; gap: 18px; font-size: 12.5px; margin-bottom: 22px; }
+  nav a { color: var(--primary); text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  nav a.active { color: var(--text); font-weight: 500; pointer-events: none; }
+  nav .status { margin-left: auto; color: var(--muted); }
+  nav .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c4c8d0; margin-right: 5px; vertical-align: 1px; }
+  nav .dot.ok { background: #22a35a; } nav .dot.bad { background: #d64545; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+  code { font-family: Consolas, "SFMono-Regular", monospace; font-size: 12px; background: var(--gray-bg); padding: 1px 4px; border-radius: 4px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+  label.field { display: block; font-weight: 600; font-size: 12.5px; margin-bottom: 6px; }
+  textarea, input[type=number], input[type=text] {
+    width: 100%; border: 1px solid #cfd4dc; border-radius: 6px; padding: 8px 10px; font: inherit; background: #fff; }
+  textarea { min-height: 54px; resize: vertical; }
+  textarea:focus, input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(47,91,211,.15); }
+  .hint { color: var(--muted); font-size: 11.5px; margin: 6px 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { background: var(--chip); color: var(--chip-text); border: 0; border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+  .chip:hover { background: #d9e4ff; }
+  .controls { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+  .controls .num { width: 82px; }
+  .controls .num label { font-weight: 600; font-size: 12px; display: block; margin-bottom: 6px; }
+  .checks { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; padding-bottom: 4px; }
+  .checks label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .btn { margin-left: auto; background: var(--primary); color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--primary-dark); }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .meta { color: var(--muted); font-size: 12.5px; margin: 4px 0 12px; }
+  .error { background: var(--red-bg); color: var(--red); border: 1px solid #f5c2bd; border-radius: 6px; padding: 10px 12px; margin-bottom: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--muted); font-size: 11.5px; }
+  .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .step-badge { background: var(--primary); color: #fff; border-radius: 999px; padding: 2px 9px; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; }
+  .step-head h2 { font-size: 14.5px; margin: 0; }
+  .step-head .sub { color: var(--muted); font-size: 12px; }
+  .tag { display: inline-block; font-size: 10.5px; border-radius: 4px; padding: 1px 6px; background: var(--gray-bg); color: var(--muted); margin-right: 6px; vertical-align: 1px; }
+  .tag.orig { background: var(--chip); color: var(--chip-text); }
+  .tag.new { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  .tag.kept { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  .tag.dropped { background: var(--red-bg); color: var(--red); }
+  ol.queries { margin: 0; padding-left: 22px; }
+  ol.queries li { margin-bottom: 4px; }
+  details { border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; background: #fff; }
+  details > summary { cursor: pointer; padding: 8px 12px; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "▸"; color: var(--muted); }
+  details[open] > summary::before { content: "▾"; }
+  details > summary .right { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  details .body { padding: 0 12px 10px; }
+  .row { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid #f0f1f4; font-size: 12.5px; }
+  .row .src { color: var(--muted); white-space: nowrap; }
+  .row .preview { color: #3b4252; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .row.dup .preview { color: #9aa1ad; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 8px; border-bottom: 1px solid #f0f1f4; vertical-align: top; }
+  tr.dropped td { color: #9aa1ad; }
+  .score-bar { height: 5px; background: var(--gray-bg); border-radius: 3px; margin-top: 4px; width: 70px; }
+  .score-bar i { display: block; height: 100%; background: var(--primary); border-radius: 3px; }
+  tr.dropped .score-bar i { background: #c4c8d0; }
+  .answer { white-space: pre-wrap; font-size: 14px; line-height: 1.6; background: #fafbfc; border-left: 3px solid var(--primary); padding: 12px 14px; border-radius: 4px; }
+  .chunk-text { white-space: pre-wrap; font-family: Consolas, "SFMono-Regular", monospace; font-size: 12px; background: #fafbfc; border: 1px solid #eef0f3; border-radius: 4px; padding: 10px; margin: 0; max-height: 320px; overflow: auto; }
+  .muted { color: var(--muted); }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid #c9d4f5; border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .radio-row { display: flex; gap: 18px; margin-bottom: 12px; font-size: 13px; }
+  .radio-row label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  ul.files { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a href="/ingest" class="{{ 'active' if active == 'ingest' }}">Ingest</a>
+    <a href="/" class="{{ 'active' if active == 'retriever' }}">Retriever Playground</a>
+    <a href="/expansion" class="{{ 'active' if active == 'expansion' }}">Query Expansion + Reranking</a>
+    <span class="status" id="index-status"><span class="dot"></span>checking index…</span>
+  </nav>
+  {% block content %}{% endblock %}
+</div>
+<script>
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const $ = id => document.getElementById(id);
+
+  async function postJSON(url, body) {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
+    if (!res.ok || data.error) throw new Error(data.error || `Server error (${res.status})`);
+    return data;
+  }
+
+  function stats(items) {
+    return `<div class="stats">${items.map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join("")}</div>`;
+  }
+
+  function busy(btn, on, text) {
+    btn.disabled = on;
+    if (on) { btn.dataset.label = btn.textContent; btn.innerHTML = `<span class="spinner"></span>${text}`; }
+    else btn.textContent = btn.dataset.label;
+  }
+
+  // Ctrl/Cmd+Enter submits the form a textarea belongs to.
+  document.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.form) e.target.form.requestSubmit();
+  });
+  // Example-question chips fill the question box.
+  document.addEventListener("click", e => {
+    if (e.target.classList.contains("chip")) { const q = $("query"); q.value = e.target.textContent; q.focus(); }
+  });
+
+  async function refreshStatus() {
+    const el = $("index-status");
+    try {
+      const s = await (await fetch("/api/status")).json();
+      if (!s.api_key) el.innerHTML = `<span class="dot bad"></span>OPENAI_API_KEY not set`;
+      else if (s.index_exists && s.vectors != null) el.innerHTML = `<span class="dot ok"></span>Index: ${s.vectors} vectors`;
+      else if (s.index_exists) el.innerHTML = `<span class="dot bad"></span>Index failed to load`;
+      else el.innerHTML = `<span class="dot bad"></span>No index — run Ingest`;
+      window.dispatchEvent(new CustomEvent("status", { detail: s }));
+    } catch { el.innerHTML = `<span class="dot bad"></span>Server unreachable`; }
+  }
+  refreshStatus();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

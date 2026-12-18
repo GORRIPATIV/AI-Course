@@ -9,3 +9,5 @@ docx2txt
 langsmith
 rich
 sentence-transformers
+streamlit
+flask

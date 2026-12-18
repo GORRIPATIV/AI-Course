@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Query Expansion + Reranking{% endblock %}
+{% block content %}
+<h1>Query Expansion + Reranking</h1>
+<p class="lead">Runs the <code>query_expansion.py</code> pipeline: rephrase the question with an LLM, search FAISS for every phrasing,
+  merge and dedupe, rerank with a cross-encoder, then answer.</p>
+
+<form class="card" id="form">
+  <label class="field" for="query">Question</label>
+  <textarea id="query" placeholder="e.g. What is the EBITDA for Q2 FY 2024?">What is the EBITDA for Q2 FY 2024?</textarea>
+  <div class="hint">Press Ctrl+Enter to submit.</div>
+  <div class="chips">
+    <button type="button" class="chip">What was the PAT in Q3?</button>
+    <button type="button" class="chip">How did revenue grow from Q1 to Q3 FY2024?</button>
+    <button type="button" class="chip">What were the operating margins each quarter?</button>
+  </div>
+  <div class="controls">
+    <div class="num"><label for="n">Expansions</label><input type="number" id="n" min="1" max="10" value="{{ num_expansions }}"></div>
+    <div class="num"><label for="top">Keep top N</label><input type="number" id="top" min="1" max="20" value="{{ top_n }}"></div>
+    <div class="checks">
+      <label><input type="checkbox" id="rerank" checked> Rerank</label>
+      <label><input type="checkbox" id="answer" checked> Generate answer</label>
+    </div>
+    <button class="btn" id="run">Run pipeline</button>
+  </div>
+</form>
+
+<div id="out"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const src = c => `${esc(c.source)} · p.${c.page}`;
+  const preview = (t, n = 220) => esc(t.replace(/\s+/g, " ").slice(0, n)) + (t.length > n ? "…" : "");
+
+  function render(d) {
+    const s = d.stats;
+    let html = `<div class="meta">Done in ${d.elapsed} s.</div>` + stats([
+      [s.queries, "queries searched"], [s.retrieved, "chunks retrieved"], [s.duplicates, "duplicates removed"],
+      [s.unique, "unique chunks"], [s.sent, d.answer != null ? "sent to the LLM" : "kept"],
+    ]);
+
+    // STEP 1 — expansions
+    html += `<div class="card"><div class="step-head"><span class="step-badge">STEP 1</span><h2>Query expansion</h2>
+      <span class="sub">${d.queries.length - 1} alternative phrasing(s)</span></div><ol class="queries">` +
+      d.queries.map((q, i) => `<li><span class="tag ${i ? "" : "orig"}">${i ? "expansion " + i : "original"}</span>${esc(q)}</li>`).join("") +
+      `</ol></div>`;
+
+    // STEP 2 — retrieval per phrasing
+    html += `<div class="card"><div class="step-head"><span class="step-badge">STEP 2</span><h2>Retrieval &amp; dedupe</h2>
+      <span class="sub">${s.retrieved} retrieved → ${s.unique} unique</span></div>` +
+      d.per_query.map((p, i) => `<details ${i === 0 ? "open" : ""}><summary>
+          <span class="tag ${i ? "" : "orig"}">${esc(p.label)}</span><span>${esc(p.query)}</span>
+          <span class="right">${p.results.length} found · <b style="color:var(--green)">${p.new} new</b></span></summary>
+        <div class="body">${p.results.map(r => `<div class="row ${r.new ? "" : "dup"}">
+            <span class="tag ${r.new ? "new" : ""}">${r.new ? "NEW" : "dup"}</span>
+            <span class="src">${src(r)}</span><span class="preview">${preview(r.text)}</span></div>`).join("")}
+        </div></details>`).join("") + `</div>`;
+
+    // STEP 3 — rerank
+    html += `<div class="card"><div class="step-head"><span class="step-badge">STEP 3</span><h2>Reranking</h2>`;
+    if (d.reranked && d.ranked.length) {
+      const max = Math.max(...d.ranked.map(r => r.score)), min = Math.min(...d.ranked.map(r => r.score));
+      const pct = v => max === min ? 100 : Math.round(8 + 92 * (v - min) / (max - min));
+      html += `<span class="sub">cross-encoder vs. the original question · top ${d.top_n} kept</span></div>
+        <table><thead><tr><th>New</th><th>Was</th><th>Score</th><th>Chunk</th><th></th></tr></thead><tbody>` +
+        d.ranked.map((r, i) => {
+          const moved = r.original_rank - (i + 1);
+          const arrow = moved > 0 ? `<span style="color:var(--green)">▲${moved}</span>` : moved < 0 ? `<span style="color:var(--red)">▼${-moved}</span>` : `<span class="muted">–</span>`;
+          return `<tr class="${r.kept ? "" : "dropped"}"><td><b>#${i + 1}</b></td><td>#${r.original_rank} ${arrow}</td>
+            <td>${r.score.toFixed(3)}<div class="score-bar"><i style="width:${pct(r.score)}%"></i></div></td>
+            <td><div class="src muted">${src(r)}</div>${preview(r.text, 160)}</td>
+            <td><span class="tag ${r.kept ? "kept" : "dropped"}">${r.kept ? "kept" : "dropped"}</span></td></tr>`;
+        }).join("") + `</tbody></table>`;
+    } else {
+      html += `<span class="sub">skipped</span></div><p class="muted" style="margin:0">Reranking is off — keeping the first
+        ${d.kept.length} unique chunk(s) in retrieval order.</p>`;
+    }
+    html += `</div>`;
+
+    // STEP 4 — answer
+    html += `<div class="card"><div class="step-head"><span class="step-badge">STEP 4</span><h2>${d.answer != null ? "Answer" : "Context"}</h2>
+      <span class="sub">${d.answer != null ? "gpt-4o, from " + d.kept.length + " chunk(s)" : "answer generation is off"}</span></div>` +
+      (d.answer != null ? `<div class="answer">${esc(d.answer)}</div><div class="hint" style="margin-top:14px">Context sent to the LLM:</div>` : "") +
+      d.kept.map((c, i) => `<details><summary><b>[${i + 1}]</b> <span>${src(c)}</span><span class="right">${c.chars} chars</span></summary>
+        <div class="body"><pre class="chunk-text">${esc(c.text)}</pre></div></details>`).join("") + `</div>`;
+
+    $("out").innerHTML = html;
+  }
+
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("run");
+    busy(btn, true, "Running…");
+    $("out").innerHTML = `<div class="meta"><span class="spinner"></span>Expanding, retrieving, reranking${$("answer").checked ? " and answering" : ""}… (first run also loads the reranker model)</div>`;
+    try {
+      render(await postJSON("/api/expansion", {
+        query: $("query").value, num_expansions: $("n").value, top_n: $("top").value,
+        rerank: $("rerank").checked, answer: $("answer").checked,
+      }));
+    } catch (err) {
+      $("out").innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    } finally { busy(btn, false); }
+  });
+</script>
+{% endblock %}

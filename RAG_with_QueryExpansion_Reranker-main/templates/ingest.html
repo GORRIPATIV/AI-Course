@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Ingest PDFs{% endblock %}
+{% block content %}
+<h1>Ingest PDFs</h1>
+<p class="lead">Runs <code>ingest.py</code>: load PDFs page by page, split into overlapping chunks, embed each chunk with OpenAI,
+  and save the FAISS index to <code>./faiss_index</code>. Re-run whenever the source PDFs change.</p>
+
+<form class="card" id="form">
+  <label class="field">PDF source</label>
+  <div class="radio-row">
+    <label><input type="radio" name="source" value="folder" checked> PDFs in the project folder</label>
+    <label><input type="radio" name="source" value="upload"> Upload PDFs</label>
+  </div>
+  <div id="folder-box">
+    <div class="hint" style="margin-top:0">{{ folder }}</div>
+    <ul class="files" id="pdf-list"><li class="muted">loading…</li></ul>
+  </div>
+  <div id="upload-box" hidden>
+    <input type="file" id="files" accept=".pdf,application/pdf" multiple>
+  </div>
+
+  <div class="controls" style="margin-top:18px">
+    <div class="num" style="width:120px"><label for="size">Chunk size</label><input type="number" id="size" min="100" max="4000" step="50" value="{{ chunk_size }}"></div>
+    <div class="num" style="width:120px"><label for="overlap">Chunk overlap</label><input type="number" id="overlap" min="0" max="2000" step="25" value="{{ chunk_overlap }}"></div>
+    <button class="btn" id="run">Run ingestion</button>
+  </div>
+  <div class="hint">Sizes are in characters. Embedding calls the OpenAI API and replaces the current index.</div>
+</form>
+
+<div id="out"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const sourceValue = () => document.querySelector("input[name=source]:checked").value;
+  document.querySelectorAll("input[name=source]").forEach(r => r.addEventListener("change", () => {
+    $("folder-box").hidden = sourceValue() !== "folder";
+    $("upload-box").hidden = sourceValue() !== "upload";
+  }));
+
+  window.addEventListener("status", e => {
+    const pdfs = e.detail.pdfs;
+    $("pdf-list").innerHTML = pdfs.length ? pdfs.map(p => `<li>${esc(p)}</li>`).join("") : `<li class="muted">No PDFs found in this folder.</li>`;
+  });
+
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("run");
+    const fd = new FormData();
+    fd.append("source", sourceValue());
+    fd.append("chunk_size", $("size").value);
+    fd.append("chunk_overlap", $("overlap").value);
+    for (const f of $("files").files) fd.append("files", f);
+
+    busy(btn, true, "Ingesting…");
+    $("out").innerHTML = `<div class="meta"><span class="spinner"></span>Loading → splitting → embedding → saving…</div>`;
+    try {
+      const res = await fetch("/api/ingest", { method: "POST", body: fd });
+      const d = await res.json().catch(() => ({ error: `Server error (${res.status})` }));
+      if (!res.ok || d.error) throw new Error(d.error);
+      $("out").innerHTML = `<div class="meta">Done in ${d.elapsed} s. Index saved (chunk size ${d.chunk_size}, overlap ${d.chunk_overlap}).</div>` +
+        stats([[d.files.length, "PDF files"], [d.pages, "pages loaded"], [d.chunks, "chunks created"],
+               [d.vectors, "vectors in index"], [d.avg_chars, "avg chunk chars"]]) +
+        `<div class="card"><div class="step-head"><span class="step-badge">FILES</span><h2>Ingested</h2></div>
+          <ul class="files">${d.files.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>` +
+        `<div class="card"><div class="step-head"><span class="step-badge">SAMPLE</span><h2>First chunks</h2>
+          <span class="sub">check that chunking looks sensible</span></div>` +
+        d.samples.map((c, i) => `<details ${i === 0 ? "open" : ""}><summary><b>#${i + 1}</b> <span>${esc(c.source)} · page ${c.page}</span>
+          <span class="right">${c.chars} chars</span></summary><div class="body"><pre class="chunk-text">${esc(c.text)}</pre></div></details>`).join("") +
+        `</div>`;
+      refreshStatus();
+    } catch (err) {
+      $("out").innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    } finally { busy(btn, false); }
+  });
+</script>
+{% endblock %}

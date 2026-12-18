@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Retriever Playground{% endblock %}
+{% block content %}
+<h1>Retriever Playground</h1>
+<p class="lead">Plain similarity search from <code>retriever.py</code>: one FAISS search for exactly what you type —
+  no query expansion, no reranking, no LLM answer. Use it to sanity-check the index.</p>
+
+<form class="card" id="form">
+  <label class="field" for="query">Question</label>
+  <textarea id="query" placeholder="e.g. What was the EBITDA in Q2?">What was the EBITDA in Q2?</textarea>
+  <div class="hint">Press Ctrl+Enter to submit.</div>
+  <div class="chips">
+    <button type="button" class="chip">What was the PAT in Q3?</button>
+    <button type="button" class="chip">How did revenue grow from Q1 to Q3 FY2024?</button>
+    <button type="button" class="chip">What were the operating margins each quarter?</button>
+  </div>
+  <div class="controls">
+    <div class="num"><label for="k">Top K</label><input type="number" id="k" min="1" max="30" value="{{ top_k }}"></div>
+    <button class="btn" id="run">Search</button>
+  </div>
+</form>
+
+<div id="out"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("run");
+    busy(btn, true, "Searching…");
+    try {
+      const d = await postJSON("/api/retrieve", { query: $("query").value, k: $("k").value });
+      $("out").innerHTML = `<div class="meta">Done in ${d.elapsed} s. Distance is FAISS L2 — lower means closer.</div>` +
+        stats([[d.chunks.length, "chunks returned"], [d.vectors, "vectors in index"],
+               [d.chunks.length ? d.chunks[0].distance.toFixed(3) : "–", "best distance"]]) +
+        `<div class="card"><div class="step-head"><span class="step-badge">RESULTS</span><h2>Retrieved chunks</h2></div>` +
+        d.chunks.map((c, i) => `<details ${i < 3 ? "open" : ""}><summary><b>#${i + 1}</b>
+            <span>${esc(c.source)} · page ${c.page}</span>
+            <span class="right">distance ${c.distance.toFixed(4)} · ${c.chars} chars</span></summary>
+          <div class="body"><pre class="chunk-text">${esc(c.text)}</pre></div></details>`).join("") + `</div>`;
+    } catch (err) {
+      $("out").innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    } finally { busy(btn, false); }
+  });
+</script>
+{% endblock %}
