@@ -28,6 +28,7 @@ class AgentName(str, Enum):
     fundamentals = "fundamentals"
     news = "news"
     risk = "risk"
+    peers = "peers"
 
 
 class AgentBrief(BaseModel):
@@ -91,16 +92,23 @@ class Fundamentals(BaseModel):
 
 
 class NewsItem(BaseModel):
-    date: str | None
+    date: str | None = Field(description="ISO date YYYY-MM-DD if known")
     headline: str
+    url: str | None
     sentiment: str = Field(description="positive, negative or neutral for the stock")
     why_it_matters: str
+
+
+class Catalyst(BaseModel):
+    date: str | None = Field(description="ISO date YYYY-MM-DD, or a month like 2027-02 if the exact day is unknown")
+    event: str
+    kind: str = Field(description="earnings, dividend, product, regulatory, macro or other")
 
 
 class News(BaseModel):
     overall_sentiment: str = Field(description="positive, negative, mixed or neutral")
     items: list[NewsItem] = Field(description="Up to 6 of the most relevant items from the last 30 days, newest first")
-    upcoming_catalysts: list[str]
+    upcoming_catalysts: list[Catalyst] = Field(description="Dated events in the next ~6 months")
     sources: list[Source]
 
 
@@ -109,10 +117,31 @@ class Risk(BaseModel):
     volatility_1y_pct: float | None = Field(description="Annualised volatility, percent")
     max_drawdown_1y_pct: float | None = Field(description="Largest peak-to-trough fall in the last year, percent, as a positive number")
     analyst_consensus: str | None = Field(description="e.g. 'Buy (28 analysts)'")
-    analyst_target_price: float | None
+    analyst_target_price: float | None = Field(description="Average (mean) analyst price target")
+    target_low: float | None
+    target_high: float | None
+    analyst_buy: int | None = Field(description="Number of Buy/Strong Buy ratings")
+    analyst_hold: int | None
+    analyst_sell: int | None = Field(description="Number of Sell/Strong Sell ratings")
     risk_level: str = Field(description="LOW, MEDIUM or HIGH")
     key_risks: list[str] = Field(description="3-6 concrete company, sector, macro or regulatory risks")
     insights: list[str]
+    sources: list[Source]
+
+
+class PeerRow(BaseModel):
+    name: str
+    ticker: str | None
+    is_subject: bool = Field(description="True only for the company being analysed")
+    market_cap: float | None
+    pe_ttm: float | None
+    net_margin_pct: float | None
+    revenue_growth_yoy_pct: float | None
+
+
+class Peers(BaseModel):
+    rows: list[PeerRow] = Field(description="The subject company first, then its 3-4 closest listed competitors")
+    commentary: str = Field(description="2-3 sentences: is the subject cheap or expensive vs peers, and why")
     sources: list[Source]
 
 
@@ -140,6 +169,7 @@ class Report(BaseModel):
     valuation_view: str
     risk_view: str
     what_to_watch: list[str]
+    verdict_triggers: list[str] = Field(description="2-3 concrete, measurable conditions that would change the recommendation, e.g. 'SELL if operating margin falls below 20%'")
     report_markdown: str = Field(description="Full brief in Markdown with ## section headings. Use only numbers present in the data brief.")
 
 
@@ -148,4 +178,9 @@ AGENT_SCHEMAS: dict[str, type[BaseModel]] = {
     "fundamentals": Fundamentals,
     "news": News,
     "risk": Risk,
+    "peers": Peers,
 }
+
+
+class FollowUp(BaseModel):
+    answer: str = Field(description="Markdown answer grounded only in the saved analysis")

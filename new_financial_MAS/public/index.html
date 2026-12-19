@@ -3,12 +3,16 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New Financial MAS – Live Multi-Agent Equity Research</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <aside id="sidebar">
   <div class="brand">📈 Financial MAS <small>Live multi-agent equity research</small></div>
   <button id="newChat" class="primary">+ New analysis</button>
+  <button id="compareBtn">⚖️ Compare stocks</button>
+  <div class="label" id="watchLabel" hidden>⭐ Watchlist</div>
+  <ul id="watchList"></ul>
   <input id="convSearch" placeholder="Search analyses…">
   <div class="label">Past analyses</div>
   <ul id="convList"></ul>
@@ -18,6 +22,7 @@
 </aside>
 
 <main>
+  <div id="sharedBar" hidden>📎 You are viewing a shared analysis (read-only). <button id="saveShared">Save a copy</button></div>
   <div id="keyBar" hidden>Add your OpenAI API key in <a href="#" id="keyBarLink">Settings</a> to run an analysis.</div>
   <header>
     <span id="convTitle">New analysis</span>
@@ -47,6 +52,7 @@
 <dialog id="settings">
   <h2>Settings</h2>
   <label>OpenAI API key<input id="apiKey" type="password" placeholder="sk-…" autocomplete="off"></label>
+  <label>Financial Modeling Prep key <span class="hint">(optional – price chart, computed risk, statements)</span><input id="fmpKey" type="password" placeholder="free key from financialmodelingprep.com" autocomplete="off"></label>
   <label>Model
     <select id="model">
       <option value="gpt-5-mini">gpt-5-mini (fast, cheap)</option>
@@ -58,9 +64,20 @@
   <label>Web search depth
     <select id="depth"><option value="low">Low (cheapest)</option><option value="medium">Medium</option><option value="high">High (most thorough)</option></select>
   </label>
-  <p class="hint">Your key is saved only in this browser (localStorage) and sent over HTTPS with each request to the app's serverless function, which passes it to OpenAI. The server never stores or logs it.</p>
-  <div class="row"><button id="clearKey">Clear key</button><button id="saveSettings" class="primary">Save</button></div>
+  <label>Prices for the cost estimate <span class="hint">(USD per 1M tokens; web search per 1k calls)</span><textarea id="prices" rows="6"></textarea></label>
+  <p class="hint">Your keys are saved only in this browser (localStorage) and sent over HTTPS with each request to the app's serverless function, which passes them to OpenAI / FMP. The server never stores or logs them.</p>
+  <div class="row"><button id="resetPrices">Reset prices</button><button id="clearKey">Clear keys</button><button id="saveSettings" class="primary">Save</button></div>
 </dialog>
+<dialog id="compareDlg">
+  <h2>⚖️ Compare stocks</h2>
+  <p class="hint">Runs the full pipeline for each stock in parallel and puts them side by side.</p>
+  <label>Stock 1<input class="cmpq" maxlength="400" placeholder="e.g. Apple"></label>
+  <label>Stock 2<input class="cmpq" maxlength="400" placeholder="e.g. Microsoft"></label>
+  <label>Stock 3 (optional)<input class="cmpq" maxlength="400" placeholder="e.g. Alphabet"></label>
+  <div class="row"><button id="closeCompare">Cancel</button><button id="runCompare" class="primary">Compare</button></div>
+</dialog>
+<div id="toast" hidden></div>
+<script src="widgets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

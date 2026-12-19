@@ -33,6 +33,7 @@ class LLMResult:
     parsed: BaseModel
     sources: list[dict] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
+    queries: list[str] = field(default_factory=list)
 
 
 class LLM:
@@ -60,10 +61,14 @@ class LLM:
         if resp.output_parsed is None:
             raise ValueError("model returned no structured output")
 
-        sources, searches = [], 0
+        sources, searches, queries = [], 0, []
         for item in resp.output or []:
             if item.type == "web_search_call":
                 searches += 1
+                action = getattr(item, "action", None)
+                q = getattr(action, "query", None) if action else None
+                if q:
+                    queries.append(str(q)[:200])
             if item.type == "message":
                 for part in item.content or []:
                     for ann in getattr(part, "annotations", None) or []:
@@ -71,4 +76,4 @@ class LLM:
                             sources.append({"title": ann.title or ann.url, "url": ann.url})
         u = resp.usage
         usage = Usage(u.input_tokens if u else 0, u.output_tokens if u else 0, searches)
-        return LLMResult(resp.output_parsed, sources, usage)
+        return LLMResult(resp.output_parsed, sources, usage, queries)

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import operator
+import time
 from datetime import date, datetime
 from typing import Annotated, Any, TypedDict
 
@@ -31,7 +32,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .schemas import AGENT_SCHEMAS, Plan, Report
 
-AGENTS = ["market", "fundamentals", "news", "risk"]
+AGENTS = ["market", "fundamentals", "news", "risk", "peers"]
 
 
 def merge(a: dict, b: dict) -> dict:
@@ -44,6 +45,7 @@ class State(TypedDict, total=False):
     results: Annotated[dict, merge]   # agent -> structured output
     sources: Annotated[dict, merge]   # agent -> [{title, url}]
     usage: Annotated[dict, merge]     # node  -> {input_tokens, output_tokens, web_searches}
+    traces: Annotated[dict, merge]    # node  -> {brief, queries, ms}  (for the trace viewer)
     errors: Annotated[list, operator.add]
     verification: dict
     report: dict
@@ -79,6 +81,10 @@ def usage_of(res) -> dict:
     return {"input_tokens": res.usage.input_tokens, "output_tokens": res.usage.output_tokens, "web_searches": res.usage.web_searches}
 
 
+def trace(t0: float, res=None, brief: str = "") -> dict:
+    return {"brief": brief, "queries": res.queries if res else [], "ms": int((time.time() - t0) * 1000)}
+
+
 def step(id_: str, status: str, detail: str = "") -> None:
     get_stream_writer()({"type": "step", "id": id_, "status": status, "detail": detail})
 
@@ -95,8 +101,9 @@ Pick only the specialists needed:
   market       live price, day and 52-week range, market cap, volume
   fundamentals valuation ratios, margins, growth, balance sheet, latest earnings
   news         last 30 days of news, sentiment, upcoming catalysts
-  risk         beta, volatility, drawdown, analyst consensus, key risks
-Always include market. For a general buy/hold/sell question include all four.
+  risk         beta, volatility, drawdown, analyst consensus and rating counts, key risks
+  peers        3-4 closest listed competitors with valuation and growth, for a relative view
+Always include market. For a general buy/hold/sell or valuation question include all of them.
 If the request is not about one specific listed stock or ETF, or asks for something unrelated
 to investment research, set is_valid_security=false and explain why."""
 
@@ -104,7 +111,8 @@ AGENT_PROMPTS = {
     "market": "You are the Market Data specialist. Search the web for the LATEST quote of the given security and fill the schema. Use the most recent trading session; record its date in as_of. Prices in the security's own currency.",
     "fundamentals": "You are the Fundamental Analyst. Search the web for the latest reported financials and valuation ratios of the given company and fill the schema. Percentages in percent; debt_to_equity as a plain ratio. Then give concise, evidence-based insights.",
     "news": "You are the News & Sentiment analyst. Search the web for the most important news about the given company from the last 30 days and for upcoming catalysts (earnings dates, product launches, regulatory decisions).",
-    "risk": "You are the Risk Analyst. Search the web for the stock's beta, 1-year volatility, 1-year max drawdown, analyst consensus and target price, and identify the key concrete risks.",
+    "risk": "You are the Risk Analyst. Search the web for the stock's beta, 1-year volatility, 1-year max drawdown, analyst consensus, the number of buy/hold/sell ratings, and the low/average/high price targets, and identify the key concrete risks.",
+    "peers": "You are the Peer Comparison analyst. Identify the 3-4 closest listed competitors of the given company and search the web for each one's market cap, trailing P/E, net margin and revenue growth, plus the same figures for the subject company. Put the subject first with is_subject=true. Use null for anything you cannot find.",
 }
 
 WRITER_PROMPT = """You are the Head of Equity Research. Write an investment brief for the user from the
@@ -112,36 +120,37 @@ DATA BRIEF only. Do not use any number that is not in the brief. Respect the ver
 failures or poor data quality, say so plainly and lower your confidence. Recommend INSUFFICIENT_DATA
 if there is no reliable live price. Tailor the brief to the user's focus and horizon.
 Sections for report_markdown: ## Verdict, ## Market snapshot, ## Fundamentals, ## News & catalysts,
-## Risks, ## Bottom line. Skip a section whose data is missing and say it was unavailable."""
+## Peers, ## Risks, ## Bottom line. Skip a section whose data is missing and say it was unavailable."""
 
 
 def planner(state: State, config) -> dict:
     step("planner", "active", "Identifying the security")
-    llm = config["configurable"]["llm"]
+    t0, llm = time.time(), config["configurable"]["llm"]
     res = llm.run(instructions=PLANNER_PROMPT, prompt=state["query"], schema=Plan, web=True, max_tool_calls=3)
     plan = res.parsed.model_dump(mode="json")
     plan["agents"] = ["market"] + [a for a in AGENTS[1:] if a in plan["agents"]]
     plan["agent_briefs"] = {b["agent"]: b["brief"] for b in plan["agent_briefs"]}
     detail = f"{plan.get('company_name')} ({plan.get('ticker')})" if plan["is_valid_security"] else "Not a stock request"
     step("planner", "done", detail)
-    return {"plan": plan, "usage": {"planner": usage_of(res)}}
+    return {"plan": plan, "usage": {"planner": usage_of(res)}, "traces": {"planner": trace(t0, res, state["query"])}}
 
 
 def make_agent(name: str):
     def node(state: State, config) -> dict:
         step(name, "active", "Searching the web")
-        plan, llm = state["plan"], config["configurable"]["llm"]
-        prompt = f"{company_context(plan)}\nYour brief from the lead: {plan['agent_briefs'].get(name, 'standard analysis')}"
+        t0, plan, llm = time.time(), state["plan"], config["configurable"]["llm"]
+        brief = plan["agent_briefs"].get(name, "standard analysis")
+        prompt = f"{company_context(plan)}\nYour brief from the lead: {brief}"
         try:
             res = llm.run(instructions=AGENT_PROMPTS[name], prompt=prompt, schema=AGENT_SCHEMAS[name], web=True)
         except Exception as e:  # one agent failing must not kill the run
             msg = safe_error(e)
             step(name, "failed", msg)
-            return {"errors": [f"{name}: {msg}"]}
+            return {"errors": [f"{name}: {msg}"], "traces": {name: trace(t0, None, brief)}}
         data = res.parsed.model_dump(mode="json")
         srcs = clean_sources(data.pop("sources", []), res.sources)
         step(name, "done", f"{len(srcs)} sources")
-        return {"results": {name: data}, "sources": {name: srcs}, "usage": {name: usage_of(res)}}
+        return {"results": {name: data}, "sources": {name: srcs}, "usage": {name: usage_of(res)}, "traces": {name: trace(t0, res, brief)}}
 
     node.__name__ = name
     return node
@@ -156,6 +165,7 @@ def _days_old(as_of: Any) -> int | None:
 
 def verifier(state: State) -> dict:
     step("verifier", "active", "Cross-checking numbers")
+    t0 = time.time()
     plan, r, srcs = state["plan"], state.get("results", {}), state.get("sources", {})
     checks: list[dict] = []
     add = lambda level, msg: checks.append({"level": level, "msg": msg})  # noqa: E731
@@ -196,6 +206,11 @@ def verifier(state: State) -> dict:
         else:
             add("ok", "P/E is consistent with price / EPS.")
 
+    rk = r.get("risk") or {}
+    lo_t, avg_t, hi_t = rk.get("target_low"), rk.get("analyst_target_price"), rk.get("target_high")
+    if lo_t and avg_t and hi_t and not (lo_t <= avg_t <= hi_t):
+        add("warn", "Analyst target range is inconsistent (average outside low-high).")
+
     for a in plan.get("agents", []):
         if a not in r:
             add("fail", f"{a.capitalize()} agent returned no data.")
@@ -207,7 +222,8 @@ def verifier(state: State) -> dict:
     score = max(0, 100 - 30 * fails - 10 * warns)
     quality = "good" if score >= 75 else "fair" if score >= 50 else "poor"
     step("verifier", "done", f"Data quality: {quality} ({score})")
-    return {"verification": {"score": score, "quality": quality, "checks": checks}}
+    return {"verification": {"score": score, "quality": quality, "checks": checks},
+            "traces": {"verifier": trace(t0, None, "Deterministic cross-checks, no LLM")}}
 
 
 CONF_ORDER = ["LOW", "MEDIUM", "HIGH"]
@@ -215,7 +231,7 @@ CONF_ORDER = ["LOW", "MEDIUM", "HIGH"]
 
 def writer(state: State, config) -> dict:
     step("writer", "active", "Writing the brief")
-    llm = config["configurable"]["llm"]
+    t0, llm = time.time(), config["configurable"]["llm"]
     brief = {
         "user_request": state["query"],
         "plan": state["plan"],
@@ -235,7 +251,7 @@ def writer(state: State, config) -> dict:
         rep["confidence"] = cap
 
     step("writer", "done", f"{rep['recommendation']} · {rep['confidence']}")
-    return {"report": rep, "usage": {"writer": usage_of(res)}}
+    return {"report": rep, "usage": {"writer": usage_of(res)}, "traces": {"writer": trace(t0, res, "Synthesise the brief from verified data")}}
 
 
 # ── graph ────────────────────────────────────────────────────────────────────

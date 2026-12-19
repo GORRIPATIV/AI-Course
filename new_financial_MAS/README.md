@@ -18,9 +18,31 @@ START → planner ─┬─► market ───────┐
 | **market** | ✓ | ✓ | Live quote, day and 52-week range, market cap, shares, volume, with a quote date |
 | **fundamentals** | ✓ | ✓ | Valuation ratios, margins, growth, balance sheet, latest earnings |
 | **news** | ✓ | ✓ | Last 30 days of news, sentiment, upcoming catalysts |
-| **risk** | ✓ | ✓ | Beta, volatility, drawdown, analyst consensus and target, key risks |
+| **risk** | ✓ | ✓ | Beta, volatility, drawdown, analyst rating counts, low/avg/high targets, key risks |
+| **peers** | ✓ | ✓ | 3–4 closest competitors: market cap, P/E, net margin, revenue growth |
 | **verifier** | ✗ | ✗ | Deterministic cross-checks: quote freshness, price inside the 52-week range, market cap vs price × shares, P/E vs price / EPS, currency match, missing agents or sources. Gives a 0–100 data-quality score. |
 | **writer** | ✓ | ✗ | Writes the brief from the verified data only. Code (not the LLM) caps the confidence by data quality and forces `INSUFFICIENT_DATA` when there's no live price. |
+
+## Widgets
+
+| Widget | Data source |
+|---|---|
+| Analyst consensus gauge (buy/hold/sell split, target range with the current price marked) | risk agent |
+| 52-week range slider | market agent |
+| Valuation vs peers table | peers agent |
+| News sentiment timeline (30 days, click a dot to open the article) | news agent |
+| Catalyst calendar | news agent |
+| Data-confidence meter with a "why" for each check | verifier |
+| What would change the verdict | writer |
+| Compare mode: 2–3 stocks run in parallel, side by side | full pipeline per stock |
+| Watchlist with re-run and verdict-change tracking | browser localStorage |
+| Follow-up chat answered from the saved analysis (`/api/followup`, no web search) | LLM |
+| Cost and token panel (editable prices) | usage streamed by each node |
+| Price chart 1M/6M/1Y with volume, risk computed from real prices vs reported, quarterly revenue and net income | **optional** Financial Modeling Prep key (`/api/marketdata`) |
+| Agent trace viewer: brief, search queries, timing, tokens, raw JSON | traces streamed by each node |
+| PDF (print) and share link (the analysis is gzipped into the URL `#fragment`, so nothing is stored on the server) | browser |
+
+The LLM pipeline never depends on the market-data API: without an FMP key, those three widgets show a hint.
 
 ## What was fixed compared with the original
 
@@ -36,7 +58,7 @@ START → planner ─┬─► market ───────┐
 | yfinance only, prone to rate limits and breakage | Live web search with cited sources for every agent |
 | `.env` with an API key inside the repo zip; CORS `*`; no auth or rate limit | Bring-your-own key (never stored or logged); same-origin API; per-IP rate limit; CSP and security headers |
 | Blocking `async` endpoints | Sync endpoint with a streamed generator (runs in a thread pool) |
-| Unpinned dependencies, no tests | Pinned `requirements.txt`; 10 offline tests with a fake LLM |
+| Unpinned dependencies, no tests | Pinned `requirements.txt`; 14 offline tests with a fake LLM and a mocked market-data API |
 | No disclaimer | Shown on every result and in exports |
 
 ## Run locally
