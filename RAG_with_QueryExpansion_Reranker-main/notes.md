@@ -1,5 +1,3 @@
--
-
 ![1784203357338](image/notes/1784203357338.png)
 
 **Queries to test :**
