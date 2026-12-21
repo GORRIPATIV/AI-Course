@@ -26,7 +26,7 @@ const store = {
   set(area, key, value) { try { value ? area.setItem(key, value) : area.removeItem(key); return true; } catch { return false; } },
 };
 const getKey = () => store.get(sessionStorage, "desk.key") || store.get(localStorage, "desk.key") || "";
-let server = { default_model: "gpt-5-mini", server_key: false };
+let server = { default_model: "gpt-5.4-mini", server_key: false };
 const getModel = () => store.get(localStorage, "desk.model") || server.default_model;
 const headers = (key = getKey()) => ({ "Content-Type": "application/json", ...(key ? { "X-OpenAI-Key": key } : {}) });
 
@@ -101,6 +101,7 @@ function inline(text, sources) {
     else for (const n of m[6].split(",").map((x) => Number(x))) {
       const s = sources.find((x) => x.n === n);
       if (s && safeUrl(s.url)) out.push(el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer", class: "cite", title: s.title }, `[${n}]`));
+      else if (s) out.push(el("span", { class: "cite", title: s.title }, `[${n}]`));
     }
   }
   out.push(text.slice(last));
@@ -319,7 +320,7 @@ function download() {
   const text = [`# ${run.question}`, `_${new Date(run.at).toLocaleString()} · ${run.model} · For education only, not investment advice._`, `**${r.headline}**`,
     list(r.verdicts.map((v) => `**${v.ticker}: ${title(v.recommendation)}** (${v.confidence.toLowerCase()} confidence). ${v.rationale}`)),
     `## What could go right\n${list(r.bull_case)}`, `## What could go wrong\n${list(r.bear_case)}`, r.report_markdown,
-    `## Automatic checks\n${list(run.checks.map((c) => c.text))}`, `## Sources\n${run.sources.map((s) => `${s.n}. ${s.title}: ${s.url}`).join("\n")}`].join("\n\n");
+    `## Automatic checks\n${list(run.checks.map((c) => c.text))}`, `## Sources\n${run.sources.map((s) => `${s.n}. ${s.title}${s.url ? `: ${s.url}` : ""}`).join("\n")}`].join("\n\n");
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
   el("a", { href: url, download: "research-brief.md" }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);

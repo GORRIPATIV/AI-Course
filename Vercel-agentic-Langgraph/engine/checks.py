@@ -33,6 +33,8 @@ def check_quote(company: dict, quote: dict | None) -> list[dict]:
             add("ok", "price is inside its 52-week range.")
         else:
             add("warn", "price is outside its reported 52-week range, so one of them is wrong or stale.")
+    else:
+        add("warn", "no 52-week range found, so the price could not be cross-checked.")
     a, b = company.get("currency"), quote.get("currency")
     if a and b and a.upper() != b.upper():
         add("warn", f"currency mismatch ({a} expected, {b} quoted).")

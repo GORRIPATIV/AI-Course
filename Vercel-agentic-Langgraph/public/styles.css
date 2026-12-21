@@ -107,7 +107,7 @@ h1 { font-size: clamp(30px, 5.2vw, 48px); font-weight: 700; letter-spacing: -.02
 .prose h2, .prose h3 { font-size: 19px; margin: 26px 0 8px; } .prose h3 { font-size: 16px; }
 .prose > :first-child { margin-top: 0; }
 .prose p { margin: 0 0 12px; } .prose ul, .prose ol { padding-left: 22px; margin-bottom: 12px; } .prose ul { list-style: disc; } .prose ol { list-style: decimal; }
-a.cite { font-size: 12px; text-decoration: none; vertical-align: super; line-height: 0; padding: 0 1px; }
+.cite { font-size: 12px; text-decoration: none; vertical-align: super; line-height: 0; padding: 0 1px; }
 .tablewrap { overflow-x: auto; margin-bottom: 12px; }
 table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; }
 th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--muted); font-weight: 600; }

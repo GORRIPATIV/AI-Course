@@ -2,6 +2,7 @@
 import json
 import threading
 from datetime import date
+from types import SimpleNamespace as NS
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 import api.index as api
 from engine.checks import cap_verdict, check_quote, ungrounded_numbers
 from engine.graph import GRAPH, _sources
-from engine.llm import LLMResult
+from engine.llm import LLMResult, _search_details
 from engine.schemas import Finding, Plan, Quote, Report, Review
 
 KEY = "sk-" + "a" * 40
@@ -123,7 +124,7 @@ def test_number_grounding():
 
 @pytest.mark.parametrize("quote,level", [
     ({}, "ok"), ({"price": None}, "fail"), ({"as_of": "2020-01-01"}, "warn"), ({"as_of": None}, "warn"),
-    ({"price": 500}, "warn"), ({"currency": "INR"}, "warn")])
+    ({"price": 500}, "warn"), ({"currency": "INR"}, "warn"), ({"week52_low": None}, "warn")])
 def test_quote_checks(quote, level):
     levels = {c["level"] for c in check_quote(company(), make_quote(**quote).model_dump())}
     assert level in levels and (level != "ok" or levels == {"ok"})
@@ -138,6 +139,15 @@ def test_invented_links_are_dropped():
     res = LLMResult(None, [PAGE, {"url": "https://real.com/x", "title": "Real"}])
     cited = ["https://fake.com/1", "https://www.real.com/x/?utm=1", "javascript:alert(1)"]
     assert _sources(cited, res) == [res.consulted[1]]
+
+
+def test_finance_feed_is_a_source_without_a_link():
+    call = NS(type="web_search_call", action=NS(query="finance: NVDA", sources=[
+        NS(type="api", name="oai-finance"), NS(type="api", name="oai-calculator"), NS(type="url", url="https://www.sec.gov/x")]))
+    text = NS(type="message", content=[NS(annotations=[NS(type="url_citation", url="https://sec.gov/x", title="# 10-K")])])
+    pages, queries = _search_details([call, text])
+    assert [p["title"] for p in pages] == ["OpenAI finance data feed", "10-K"] and queries == ["finance: NVDA"]
+    assert _sources(["https://fake.com"], LLMResult(None, pages)) == pages
 
 
 # ── API ──────────────────────────────────────────────────────────────────────

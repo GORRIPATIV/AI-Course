@@ -26,7 +26,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
 from .checks import cap_verdict, check_quote, ungrounded_numbers
-from .llm import LLMResult, safe_error, url_key
+from .llm import LLMResult, safe_error, source_key, url_key
 from .schemas import Finding, Plan, Quote, Report, Review
 
 MAX_COMPANIES = 3
@@ -56,7 +56,8 @@ SUPERVISOR = """You lead an equity research desk. Read the user's question and p
 Set in_scope=false if the question is not about specific listed securities."""
 
 QUOTE = """Find the latest quote for the security below. Use the most recent trading session and give its date.
-Give prices in the trading currency."""
+Give prices in the trading currency. Finance data tools often leave out the 52-week range: if it, or any
+other field, is missing, search the web for it before leaving it null."""
 
 RESEARCHER = """You are one researcher on an equity research team. Work only on your own objective.
 Search the web, use the most recent data, and give figures with their period.
@@ -86,9 +87,10 @@ def _llm(config):
 
 def _sources(cited: list[str], res: LLMResult) -> list[dict]:
     """Keep only cited URLs the search tool really returned: models can invent links."""
-    consulted = {url_key(p["url"]): p for p in res.consulted}
-    kept = {k: consulted[k] for k in map(url_key, cited) if k in consulted}
-    return list(kept.values() or consulted.values())[:6]
+    feeds = [p for p in res.consulted if not p["url"]]  # no link, so a model cannot cite them
+    pages = {source_key(p): p for p in res.consulted if p["url"]}
+    kept = {k: pages[k] for k in map(url_key, cited) if k in pages}
+    return (feeds + list(kept.values() or pages.values()))[:6]
 
 
 def _tasks(items: list, prefix: str, limit: int) -> list[dict]:
@@ -144,7 +146,7 @@ def _evidence(state: State) -> tuple[dict, list[dict]]:
     numbered: dict[str, dict] = {}
     items = []
     for r in state["results"]:
-        refs = [numbered.setdefault(url_key(s["url"]), {"n": len(numbered) + 1, **s})["n"] for s in r.get("sources", [])]
+        refs = [numbered.setdefault(source_key(s), {"n": len(numbered) + 1, **s})["n"] for s in r.get("sources", [])]
         t = r["task"]
         item = {"role": t["role"], "objective": t["objective"], "sources": refs}
         if t["kind"] == "quote":

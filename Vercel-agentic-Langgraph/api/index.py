@@ -30,9 +30,9 @@ from engine.graph import GRAPH  # noqa: E402
 from engine.llm import LLM, safe_error  # noqa: E402
 
 log = logging.getLogger("research")
-DEFAULT_MODEL = "gpt-5-mini"
+DEFAULT_MODEL = "gpt-5.4-mini"
 MODEL_PATTERN = r"^(gpt-|o\d|chatgpt-)[A-Za-z0-9.\-]{0,60}$"
-NOT_CHAT = re.compile(r"audio|realtime|image|tts|transcribe|instruct|search|codex|gpt-3|gpt-4(-|$)")
+NOT_CHAT = re.compile(r"audio|realtime|live|image|tts|transcribe|instruct|search|codex|gpt-3|gpt-4(-|$)")
 LOOP_BUDGET_SECONDS = 150  # no second round after this, to finish inside Vercel's 300 s
 RATE_LIMIT, RATE_WINDOW = 20, 600  # per IP and per server instance: best effort
 _hits: dict[str, deque] = defaultdict(deque)
