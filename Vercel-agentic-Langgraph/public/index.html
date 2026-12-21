@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Desk</title>
+<meta name="description" content="Ask about a stock. A team of AI agents is built to research it on the live web.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <button id="home" class="brand" type="button">Research Desk</button>
+  <nav>
+    <button id="openHistory" type="button">Past briefs</button>
+    <button id="openSettings" type="button">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <section id="ask">
+    <h1>Ask about a stock.<br>A team is built to answer it.</h1>
+    <p class="lede">A supervisor reads your question and decides which researchers it needs. They search the web at the same time, a reviewer sends them back for anything missing, and you get a sourced brief.</p>
+    <form id="form">
+      <label for="question" class="sr">Your question</label>
+      <textarea id="question" rows="2" maxlength="500" placeholder="Is NVIDIA still a buy if data-centre spending slows?"></textarea>
+      <div class="formrow">
+        <span id="modelNote" class="muted"></span>
+        <button id="submit" class="primary" type="submit">Start research</button>
+      </div>
+    </form>
+    <p id="formError" class="error" role="alert" hidden></p>
+    <ul id="examples" aria-label="Example questions"></ul>
+  </section>
+
+  <section id="run" hidden>
+    <div class="runhead">
+      <h2 id="runQuestion"></h2>
+      <div class="actions">
+        <button id="stop" type="button">Stop</button>
+        <button id="download" type="button" hidden>Download</button>
+        <button id="again" type="button" hidden>New question</button>
+      </div>
+    </div>
+    <div class="layout">
+      <aside id="team" aria-label="Research team"></aside>
+      <article id="brief"></article>
+    </div>
+  </section>
+</main>
+
+<footer>For education only. Not investment advice. AI research can be wrong, so check the sources.</footer>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <h2 id="settingsTitle">Settings</h2>
+    <label for="key">OpenAI API key</label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+    <label class="check"><input id="remember" type="checkbox"> Remember the key on this device</label>
+    <p class="muted">The key stays in your browser and is sent with each request to run your research. The server does not store or log it. Usage is billed to your OpenAI account.</p>
+    <label for="model">Model</label>
+    <div class="inline">
+      <input id="model" list="modelList" spellcheck="false" autocomplete="off">
+      <button id="loadModels" type="button">List my models</button>
+    </div>
+    <datalist id="modelList">
+      <option value="gpt-5-mini"></option><option value="gpt-5"></option><option value="gpt-4.1"></option><option value="gpt-4.1-mini"></option>
+    </datalist>
+    <p id="modelStatus" class="muted" role="status">Any OpenAI model that supports web search and structured outputs.</p>
+    <div class="formrow"><button id="forget" type="button">Forget key</button><button class="primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="history" aria-labelledby="historyTitle">
+  <h2 id="historyTitle">Past briefs</h2>
+  <p class="muted">The last 15, saved in this browser only.</p>
+  <ul id="historyList"></ul>
+  <form method="dialog" class="formrow"><button>Close</button></form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
