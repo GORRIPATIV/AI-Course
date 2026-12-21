@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Compare</title>
+<meta name="description" content="Compare stocks side by side, or look up the details of one.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <h1>Stock Compare</h1>
+
+  <div role="tablist" aria-label="What to do">
+    <button role="tab" id="tab-compare" aria-controls="compare" aria-selected="true" type="button">Compare stocks</button>
+    <button role="tab" id="tab-details" aria-controls="details" aria-selected="false" tabindex="-1" type="button">Stock details</button>
+  </div>
+
+  <section role="tabpanel" id="compare" aria-labelledby="tab-compare">
+    <form class="three">
+      <label>First stock<input name="s" maxlength="40" placeholder="NVIDIA" autocomplete="off" required></label>
+      <label>Second stock<input name="s" maxlength="40" placeholder="AMD" autocomplete="off" required></label>
+      <label>Third (optional)<input name="s" maxlength="40" placeholder="Intel" autocomplete="off"></label>
+      <button class="go" type="submit">Compare</button>
+    </form>
+    <div class="result" aria-live="polite"></div>
+  </section>
+
+  <section role="tabpanel" id="details" aria-labelledby="tab-details" hidden>
+    <form class="one">
+      <label>Company name or symbol<input name="s" maxlength="40" placeholder="Apple or AAPL" autocomplete="off" required></label>
+      <button class="go" type="submit">Get details</button>
+    </form>
+    <div class="result" aria-live="polite"></div>
+  </section>
+</main>
+<footer>Figures are found on the web by AI and can be wrong or delayed. For education only, not investment advice.</footer>
+<script src="app.js"></script>
+</body>
+</html>
