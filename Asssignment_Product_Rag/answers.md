@@ -704,3 +704,39 @@ MemorySaver keeps state in memory only, so if Python exits, the paused run is lo
 ## G7 Remove the attempts check from after_grade and ask E5 again. Describe what you see and why.
 
 the grader keeps saying INSUFFICIENT (the data doesn't exist), so it loops research → rerank → grade… until LangGraph stops it with a GraphRecursionError (the limit is 25 steps).
+
+## Task 4 - Graph
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	input_guardrail(input_guardrail)
+	research_agent(research_agent)
+	rerank(rerank)
+	grade_context(grade_context)
+	generate(generate)
+	output_guardrail(output_guardrail)
+	human_review(human_review<hr/><small><em>__interrupt = before</em></small>)
+	finalise(finalise)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> input_guardrail;
+	generate --> output_guardrail;
+	grade_context -. &nbsp;answer&nbsp; .-> generate;
+	grade_context -. &nbsp;retry&nbsp; .-> research_agent;
+	input_guardrail -. &nbsp;blocked&nbsp; .-> __end__;
+	input_guardrail -. &nbsp;allowed&nbsp; .-> research_agent;
+	output_guardrail -. &nbsp;passed&nbsp; .-> finalise;
+	output_guardrail -. &nbsp;needs_review&nbsp; .-> human_review;
+	rerank --> grade_context;
+	research_agent --> rerank;
+	finalise --> __end__;
+	human_review --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
